@@ -40,6 +40,7 @@ class _SzczegolyWyjazduState extends State<SzczegolyWyjazdu> {
     if (!mounted || wynik == null) return;
     widget.wyjazd.nazwa = wynik.nazwa;
     widget.wyjazd.cel = wynik.cel;
+    widget.wyjazd.lokalizacjaDocelowa = wynik.lokalizacjaDocelowa;
     widget.wyjazd.poczatek = wynik.poczatek;
     widget.wyjazd.koniec = wynik.koniec;
     _odswiez();

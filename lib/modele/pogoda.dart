@@ -1,4 +1,4 @@
-// Model prognozy na jeden dzień. Na razie użyjemy danych przykładowych.
+// Model rzeczywistej prognozy z Open-Meteo na jeden dzień.
 class Pogoda {
   final DateTime dzien;
   final double temperaturaMin;

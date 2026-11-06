@@ -1,4 +1,4 @@
-// Model przygotowany do przyszłej integracji GPS i wyszukiwarki miast.
+// Miejscowość wybrana w wyszukiwarce API (oraz przyszły wynik GPS).
 class Lokalizacja {
   final String nazwa;
   final double szerokosc;

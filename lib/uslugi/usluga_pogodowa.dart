@@ -6,196 +6,106 @@ import 'package:http/http.dart' as http;
 
 import '../modele/lokalizacja.dart';
 import '../modele/pogoda.dart';
+import 'blad_api.dart';
 
-// Usługa odpowiedzialna za pobieranie prognozy
-// pogody z Open-Meteo API.
-
+/// Odczytuje *rzeczywistą* prognozę dzienną z Open-Meteo.
+/// Open-Meteo zapewnia maksymalnie 16 dni, licząc z dzisiejszym.
 class UslugaPogodowa {
+  final http.Client _klient;
+  UslugaPogodowa({http.Client? klient}) : _klient = klient ?? http.Client();
 
-  // Funkcja pobiera prognozę dla wybranej lokalizacji
-  // i określonego terminu podróży.
-
+  /// Zwraca tylko dni pobytu, na które prognoza jest dostępna.
+  /// Pusta lista oznacza m.in. wyjazd daleko w przyszłości.
   Future<List<Pogoda>> pobierzPrognoze({
     required Lokalizacja lokalizacja,
     required DateTime dataPoczatkowa,
     required DateTime dataKoncowa,
   }) async {
-
-    // Zamieniamy daty na format RRRR-MM-DD.
-    final poczatek = _formatujDate(dataPoczatkowa);
-    final koniec = _formatujDate(dataKoncowa);
-
-    // Sprawdzamy poprawność terminu.
-    if (poczatek.compareTo(koniec) > 0) {
-      throw Exception('Nieprawidłowy termin podróży.');
+    final poczatek = _dzien(dataPoczatkowa);
+    final koniec = _dzien(dataKoncowa);
+    if (poczatek.isAfter(koniec)) {
+      throw const BladApi('Data końca wyjazdu jest wcześniejsza od początku.');
     }
 
-    // Open-Meteo udostępnia prognozę maksymalnie
-    // na 16 dni, licząc od dnia dzisiejszego.
-
-    final dzisiaj = DateTime.now();
-
-    final ostatniDzienPrognozy =
-        dzisiaj.add(const Duration(days: 15));
-
-    // Jeśli cały wyjazd jest poza dostępną prognozą,
-    // zwracamy pustą listę, bez wysyłania zapytania.
-
-    if (poczatek.compareTo(
-          _formatujDate(ostatniDzienPrognozy),
-        ) > 0 ||
-        koniec.compareTo(_formatujDate(dzisiaj)) < 0) {
+    final dzis = _dzien(DateTime.now());
+    final koniecPrognozy = dzis.add(const Duration(days: 15));
+    if (poczatek.isAfter(koniecPrognozy) || koniec.isBefore(dzis)) {
       return [];
     }
 
-    // Przygotowujemy adres API.
-    final adres = Uri.https(
-      'api.open-meteo.com',
-      '/v1/forecast',
-      {
-        'latitude': lokalizacja.szerokosc.toString(),
-        'longitude': lokalizacja.dlugosc.toString(),
-
-        // Dane, które chcemy pobrać.
-        'daily':
-            'temperature_2m_min,'
-            'temperature_2m_max,'
-            'precipitation_probability_max,'
-            'wind_speed_10m_max',
-
-        // Strefa czasowa miejsca docelowego.
-        'timezone': 'auto',
-
-        // Maksymalny dostępny zakres prognozy.
-        'forecast_days': '16',
-      },
-    );
+    final uri = Uri.https('api.open-meteo.com', '/v1/forecast', {
+      'latitude': lokalizacja.szerokosc.toString(),
+      'longitude': lokalizacja.dlugosc.toString(),
+      'daily': 'temperature_2m_min,temperature_2m_max,'
+          'precipitation_probability_max,wind_speed_10m_max',
+      'timezone': 'auto',
+      'forecast_days': '16',
+    });
 
     try {
-
-      // Wysyłamy zapytanie do API.
-      final odpowiedz = await http
-          .get(adres)
-          .timeout(const Duration(seconds: 10));
-
-      // Sprawdzamy odpowiedź serwera.
+      final odpowiedz = await _klient.get(uri).timeout(
+            const Duration(seconds: 10),
+          );
       if (odpowiedz.statusCode != 200) {
-        throw Exception(
-          'Nie udało się pobrać prognozy pogody.',
-        );
+        throw BladApi('Nie udało się pobrać prognozy. '
+            'Serwer zwrócił kod ${odpowiedz.statusCode}.');
+      }
+      final dane = jsonDecode(utf8.decode(odpowiedz.bodyBytes));
+      if (dane is! Map<String, dynamic>) {
+        throw const FormatException('Nieprawidłowa odpowiedź pogodowa.');
+      }
+      final dzienne = dane['daily'];
+      if (dzienne is! Map<String, dynamic>) {
+        throw const FormatException('Brak prognozy dziennej.');
       }
 
-      // Zamieniamy odpowiedź JSON na dane Dart.
-      final dane = jsonDecode(
-        utf8.decode(odpowiedz.bodyBytes),
-      ) as Map<String, dynamic>;
+      final daty = _lista(dzienne, 'time');
+      final min = _lista(dzienne, 'temperature_2m_min');
+      final max = _lista(dzienne, 'temperature_2m_max');
+      final opady = _lista(dzienne, 'precipitation_probability_max');
+      final wiatr = _lista(dzienne, 'wind_speed_10m_max');
 
-      // Pobieramy dane dzienne.
-      final dzienne = dane['daily'] as Map<String, dynamic>;
-
-      final daty = dzienne['time'] as List;
-      final temperaturyMin =
-          dzienne['temperature_2m_min'] as List;
-
-      final temperaturyMax =
-          dzienne['temperature_2m_max'] as List;
-
-      final opady =
-          dzienne['precipitation_probability_max'] as List;
-
-      final wiatr =
-          dzienne['wind_speed_10m_max'] as List;
-
-      // Lista, w której zapiszemy otrzymane prognozy.
-      final List<Pogoda> prognozy = [];
-
-      // Przetwarzamy dane każdego dnia.
-      for (int i = 0; i < daty.length; i++) {
-
-        final data = daty[i] as String;
-
-        // Wybieramy tylko dni należące
-        // do terminu zaplanowanego wyjazdu.
-        if (data.compareTo(poczatek) < 0 ||
-            data.compareTo(koniec) > 0) {
+      final prognozy = <Pogoda>[];
+      for (var i = 0; i < daty.length; i++) {
+        final data = DateTime.parse(daty[i] as String);
+        if (_dzien(data).isBefore(poczatek) || _dzien(data).isAfter(koniec)) {
           continue;
         }
-
-        // Sprawdzamy, czy API zwróciło komplet danych.
-        if (temperaturyMin[i] is! num ||
-            temperaturyMax[i] is! num ||
-            opady[i] is! num ||
-            wiatr[i] is! num) {
-          throw const FormatException(
-            'Niekompletne dane pogodowe.',
-          );
+        if (i >= min.length || i >= max.length ||
+            i >= opady.length || i >= wiatr.length ||
+            min[i] is! num || max[i] is! num ||
+            opady[i] is! num || wiatr[i] is! num) {
+          throw const FormatException('Niekompletne dane dzienne.');
         }
-
-        // Tworzymy obiekt Pogoda.
-        final pogoda = Pogoda(
-          dzien: DateTime.parse(data),
-
-          temperaturaMin:
-              (temperaturyMin[i] as num).toDouble(),
-
-          temperaturaMax:
-              (temperaturyMax[i] as num).toDouble(),
-
-          ryzykoOpadow:
-              (opady[i] as num).round(),
-
-          wiatrKmH:
-              (wiatr[i] as num).toDouble(),
-        );
-
-        // Dodajemy dzień do listy.
-        prognozy.add(pogoda);
+        prognozy.add(Pogoda(
+          dzien: _dzien(data),
+          temperaturaMin: (min[i] as num).toDouble(),
+          temperaturaMax: (max[i] as num).toDouble(),
+          ryzykoOpadow: (opady[i] as num).round(),
+          wiatrKmH: (wiatr[i] as num).toDouble(),
+        ));
       }
-
-      // Zwracamy gotową prognozę.
       return prognozy;
-
+    } on BladApi {
+      rethrow;
     } on SocketException {
-
-      // Brak połączenia z internetem.
-      throw Exception(
-        'Brak połączenia z internetem.',
-      );
-
-    } on TimeoutException {
-
-      // Serwer nie odpowiedział w ciągu 10 sekund.
-      throw Exception(
-        'Przekroczono czas oczekiwania. Spróbuj ponownie.',
-      );
-
+      throw const BladPolaczenia();
     } on http.ClientException {
-
-      // Problem z połączeniem sieciowym.
-      throw Exception(
-        'Wystąpił problem z połączeniem internetowym.',
-      );
-
+      throw const BladPolaczenia();
+    } on TimeoutException {
+      throw const BladApi('Przekroczono czas oczekiwania na prognozę.');
     } on FormatException {
-
-      // Serwer zwrócił nieprawidłowe dane.
-      throw Exception(
-        'Nie udało się odczytać danych pogodowych.',
-      );
+      throw const BladApi('Otrzymano nieprawidłowe dane pogodowe.');
     }
   }
 
-  // Funkcja pomocnicza formatująca datę.
-  String _formatujDate(DateTime data) {
-
-    final rok = data.year;
-
-    final miesiac =
-        data.month.toString().padLeft(2, '0');
-
-    final dzien =
-        data.day.toString().padLeft(2, '0');
-
-    return '$rok-$miesiac-$dzien';
+  List<dynamic> _lista(Map<String, dynamic> dane, String klucz) {
+    final wynik = dane[klucz];
+    if (wynik is! List) throw const FormatException('Brak danych dziennych.');
+    return wynik;
   }
+
+  DateTime _dzien(DateTime data) => DateTime(data.year, data.month, data.day);
+
+  void zamknij() => _klient.close();
 }

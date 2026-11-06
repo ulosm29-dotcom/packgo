@@ -5,89 +5,86 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../modele/lokalizacja.dart';
+import 'blad_api.dart';
 
-// Usługa odpowiedzialna za wyszukiwanie miejscowości
-// za pomocą Open-Meteo Geocoding API.
-
+/// Wyszukiwanie miejscowości za pomocą Open-Meteo Geocoding API.
+/// Klient HTTP można przekazać z testu, bez prawdziwego internetu.
 class UslugaMiejscowosci {
+  final http.Client _klient;
 
-  // Funkcja wyszukuje miejscowości na podstawie nazwy.
-  Future<List<Lokalizacja>> wyszukajMiejscowosci(String nazwa) async {
+  UslugaMiejscowosci({http.Client? klient}) : _klient = klient ?? http.Client();
 
-    // Usuwamy zbędne spacje.
-    final szukanaNazwa = nazwa.trim();
+  Future<List<Lokalizacja>> wyszukajMiejscowosci(String tekst) async {
+    final nazwa = tekst.trim();
+    if (nazwa.length < 2) return [];
 
-    // Nie wysyłamy zapytań dla zbyt krótkich nazw.
-    if (szukanaNazwa.length < 2) {
-      return [];
-    }
-
-    // Przygotowujemy adres zapytania do API.
-    final adres = Uri.https(
-      'geocoding-api.open-meteo.com',
-      '/v1/search',
-      {
-        'name': szukanaNazwa,
-        'count': '5',
-        'language': 'pl',
-        'format': 'json',
-      },
-    );
+    final uri = Uri.https('geocoding-api.open-meteo.com', '/v1/search', {
+      'name': nazwa,
+      'count': '8',
+      'language': 'pl',
+      'format': 'json',
+    });
 
     try {
-
-      // Wysyłamy zapytanie do internetu.
-      // Maksymalny czas oczekiwania: 10 sekund.
-      final odpowiedz = await http
-          .get(adres)
-          .timeout(const Duration(seconds: 10));
-
-      // Sprawdzamy odpowiedź serwera.
+      final odpowiedz = await _klient.get(uri).timeout(
+            const Duration(seconds: 10),
+          );
       if (odpowiedz.statusCode != 200) {
-        throw Exception(
-          'Nie udało się pobrać miejscowości.',
-        );
+        throw BladApi('Nie udało się wyszukać miejscowości. '
+            'Serwer zwrócił kod ${odpowiedz.statusCode}.');
       }
 
-      // Zamieniamy odpowiedź JSON na dane Dart.
-      final dane = jsonDecode(
-        utf8.decode(odpowiedz.bodyBytes),
-      ) as Map<String, dynamic>;
+      final dane = jsonDecode(utf8.decode(odpowiedz.bodyBytes));
+      if (dane is! Map<String, dynamic>) {
+        throw const FormatException('Nieprawidłowy format wyników.');
+      }
 
-      // API może nie znaleźć żadnej miejscowości.
       final wyniki = dane['results'];
-
-      if (wyniki == null) {
-        return [];
+      if (wyniki == null) return []; // Brak wyników to nie błąd internetu.
+      if (wyniki is! List) {
+        throw const FormatException('Nieprawidłowa lista miejscowości.');
       }
 
-      // Zamieniamy wyniki API na nasze modele Lokalizacja.
-      return (wyniki as List).map((element) {
+      return wyniki.map((wartosc) {
+        if (wartosc is! Map<String, dynamic>) {
+          throw const FormatException('Nieprawidłowe dane miejscowości.');
+        }
+        final miasto = wartosc['name'];
+        final szerokosc = wartosc['latitude'];
+        final dlugosc = wartosc['longitude'];
+        if (miasto is! String ||
+            szerokosc is! num ||
+            dlugosc is! num) {
+          throw const FormatException('Brakuje współrzędnych miejscowości.');
+        }
 
-        final miejsce = element as Map<String, dynamic>;
-
-        final miasto = miejsce['name'] as String;
-        final kraj = miejsce['country'] as String? ?? '';
-
+        final region = wartosc['admin1'];
+        final kraj = wartosc['country'];
+        final czesci = <String>[
+          miasto,
+          if (region is String && region.isNotEmpty && region != miasto)
+            region,
+          if (kraj is String && kraj.isNotEmpty) kraj,
+        ];
         return Lokalizacja(
-          nazwa: '$miasto, $kraj',
-          szerokosc: (miejsce['latitude'] as num).toDouble(),
-          dlugosc: (miejsce['longitude'] as num).toDouble(),
+          nazwa: czesci.join(', '),
+          szerokosc: szerokosc.toDouble(),
+          dlugosc: dlugosc.toDouble(),
         );
-
       }).toList();
-
+    } on BladApi {
+      rethrow;
     } on SocketException {
-
-      // Brak dostępu do sieci.
-      throw Exception('Brak połączenia z internetem.');
-
+      throw const BladPolaczenia();
+    } on http.ClientException {
+      throw const BladPolaczenia();
     } on TimeoutException {
-
-      // Serwer nie odpowiedział w wyznaczonym czasie.
-      throw Exception(
-        'Przekroczono czas oczekiwania na odpowiedź.',
-      );
+      throw const BladApi('Przekroczono czas oczekiwania. Spróbuj ponownie.');
+    } on FormatException {
+      throw const BladApi('Nie udało się odczytać wyników wyszukiwania.');
     }
   }
+
+  // Zwalniamy połączenia HTTP, kiedy ekran jest zamykany.
+  void zamknij() => _klient.close();
 }

@@ -1,3 +1,4 @@
+import 'lokalizacja.dart';
 import 'przedmiot_pakowania.dart';
 
 // Dane pojedynczej podróży.
@@ -6,6 +7,11 @@ class Wyjazd {
   String cel;
   DateTime poczatek;
   DateTime koniec;
+
+  // Współrzędne miejscowości wybranej z Open-Meteo.
+  // Pole jest opcjonalne, by stare wyjazdy demonstracyjne nadal działały.
+  Lokalizacja? lokalizacjaDocelowa;
+
   final List<PrzedmiotPakowania> przedmioty;
 
   Wyjazd({
@@ -13,6 +19,7 @@ class Wyjazd {
     required this.cel,
     required this.poczatek,
     required this.koniec,
+    this.lokalizacjaDocelowa,
     List<PrzedmiotPakowania>? przedmioty,
   }) : przedmioty = przedmioty ?? [];
 
