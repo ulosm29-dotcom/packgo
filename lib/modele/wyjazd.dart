@@ -3,6 +3,8 @@ import 'przedmiot_pakowania.dart';
 
 // Dane pojedynczej podróży.
 class Wyjazd {
+  int? id;
+  String? uzytkownikId;
   String nazwa;
   String cel;
   DateTime poczatek;
@@ -15,6 +17,8 @@ class Wyjazd {
   final List<PrzedmiotPakowania> przedmioty;
 
   Wyjazd({
+    this.id,
+    this.uzytkownikId,
     required this.nazwa,
     required this.cel,
     required this.poczatek,

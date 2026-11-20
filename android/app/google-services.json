@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "963259389383",
+    "project_id": "packgo-42bcd",
+    "storage_bucket": "packgo-42bcd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:963259389383:android:3f76c20d526ae056ebb5e2",
+        "android_client_info": {
+          "package_name": "com.example.packgo"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBoOAghMHCLwvSjSibn0tHQBBfboeuJx80"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

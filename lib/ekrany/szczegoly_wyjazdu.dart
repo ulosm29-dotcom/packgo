@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../uslugi/stan_wyjazdow.dart';
 import '../komponenty/wspolne.dart';
 import '../modele/wyjazd.dart';
 import '../pomocnicze.dart';
@@ -9,27 +11,14 @@ import 'lista_pakowania.dart';
 // EKRAN 3: szczegóły wyjazdu i przejście do kolejnych ekranów.
 class SzczegolyWyjazdu extends StatefulWidget {
   final Wyjazd wyjazd;
-  final VoidCallback poZmianie;
-  final VoidCallback poUsunieciu;
 
-  const SzczegolyWyjazdu({
-    super.key,
-    required this.wyjazd,
-    required this.poZmianie,
-    required this.poUsunieciu,
-  });
+  const SzczegolyWyjazdu({super.key, required this.wyjazd});
 
   @override
   State<SzczegolyWyjazdu> createState() => _SzczegolyWyjazduState();
 }
 
 class _SzczegolyWyjazduState extends State<SzczegolyWyjazdu> {
-  void _odswiez() {
-    if (!mounted) return;
-    setState(() {});
-    widget.poZmianie();
-  }
-
   Future<void> _edytuj() async {
     final wynik = await Navigator.push<Wyjazd>(
       context,
@@ -38,12 +27,8 @@ class _SzczegolyWyjazduState extends State<SzczegolyWyjazdu> {
       ),
     );
     if (!mounted || wynik == null) return;
-    widget.wyjazd.nazwa = wynik.nazwa;
-    widget.wyjazd.cel = wynik.cel;
-    widget.wyjazd.lokalizacjaDocelowa = wynik.lokalizacjaDocelowa;
-    widget.wyjazd.poczatek = wynik.poczatek;
-    widget.wyjazd.koniec = wynik.koniec;
-    _odswiez();
+    wynik.przedmioty.addAll(widget.wyjazd.przedmioty);
+    await context.read<StanWyjazdow>().zmien(widget.wyjazd, wynik);
   }
 
   Future<void> _usun() async {
@@ -65,26 +50,27 @@ class _SzczegolyWyjazduState extends State<SzczegolyWyjazdu> {
       ),
     );
     if (potwierdzono == true && mounted) {
-      widget.poUsunieciu();
-      Navigator.pop(context);
+      final sukces = await context.read<StanWyjazdow>().usun(widget.wyjazd);
+      if (sukces && mounted) Navigator.pop(context);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final wyjazd = widget.wyjazd;
+    final stan = context.watch<StanWyjazdow>();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Szczegóły wyjazdu'),
         actions: [
           IconButton(
             tooltip: 'Edytuj wyjazd',
-            onPressed: _edytuj,
+            onPressed: stan.zapis ? null : _edytuj,
             icon: const Icon(Icons.edit_outlined),
           ),
           IconButton(
             tooltip: 'Usuń wyjazd',
-            onPressed: _usun,
+            onPressed: stan.zapis ? null : _usun,
             icon: const Icon(Icons.delete_outline),
           ),
         ],
@@ -92,23 +78,34 @@ class _SzczegolyWyjazduState extends State<SzczegolyWyjazdu> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          if (stan.blad != null) BialaKarta(dziecko: Text(stan.blad!)),
           BialaKarta(
             dziecko: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(wyjazd.nazwa,
-                    style: const TextStyle(
-                        fontSize: 24, fontWeight: FontWeight.bold)),
+                Text(
+                  wyjazd.nazwa,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
                 const SizedBox(height: 7),
-                Text('Cel: ${wyjazd.cel}',
-                    style: const TextStyle(color: tekstPomocniczy)),
+                Text(
+                  'Cel: ${wyjazd.cel}',
+                  style: const TextStyle(color: tekstPomocniczy),
+                ),
                 const SizedBox(height: 12),
-                Text('${formatujDate(wyjazd.poczatek)} – ${formatujDate(wyjazd.koniec)}'),
+                Text(
+                  '${formatujDate(wyjazd.poczatek)} – ${formatujDate(wyjazd.koniec)}',
+                ),
                 const SizedBox(height: 8),
                 Text(
                   '${opisTerminu(wyjazd)} • ${wyjazd.koniec.difference(wyjazd.poczatek).inDays + 1} dni pobytu',
                   style: const TextStyle(
-                      color: niebieski, fontWeight: FontWeight.bold),
+                    color: niebieski,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
@@ -119,17 +116,23 @@ class _SzczegolyWyjazduState extends State<SzczegolyWyjazdu> {
             dziecko: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(children: [
-                  Icon(Icons.my_location, color: niebieski),
-                  SizedBox(width: 9),
-                  Expanded(child: Text('Miejsce startu: nie pobrano GPS')),
-                ]),
+                Row(
+                  children: [
+                    Icon(Icons.my_location, color: niebieski),
+                    SizedBox(width: 9),
+                    Expanded(child: Text('Miejsce startu: nie pobrano GPS')),
+                  ],
+                ),
                 SizedBox(height: 14),
-                Text('Odległość do celu: — km (w linii prostej)',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
+                Text(
+                  'Odległość do celu: — km (w linii prostej)',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 SizedBox(height: 8),
-                Text('GPS i obliczanie odległości podłączymy w kolejnym etapie.',
-                    style: TextStyle(color: tekstPomocniczy, fontSize: 12)),
+                Text(
+                  'GPS i obliczanie odległości podłączymy w kolejnym etapie.',
+                  style: TextStyle(color: tekstPomocniczy, fontSize: 12),
+                ),
               ],
             ),
           ),
@@ -139,7 +142,9 @@ class _SzczegolyWyjazduState extends State<SzczegolyWyjazdu> {
             dziecko: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Porównaj pogodę w miejscu startu i w miejscu docelowym.'),
+                const Text(
+                  'Porównaj pogodę w miejscu startu i w miejscu docelowym.',
+                ),
                 const SizedBox(height: 14),
                 SizedBox(
                   width: double.infinity,
@@ -160,26 +165,25 @@ class _SzczegolyWyjazduState extends State<SzczegolyWyjazdu> {
           const SizedBox(height: 24),
           const TytulSekcji('Moja walizka'),
           BialaKarta(
-            dziecko: Column(children: [
-              PasekPostepu(wyjazd: wyjazd),
-              const SizedBox(height: 15),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ListaPakowania(
-                        wyjazd: wyjazd,
-                        poZmianie: _odswiez,
+            dziecko: Column(
+              children: [
+                PasekPostepu(wyjazd: wyjazd),
+                const SizedBox(height: 15),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ListaPakowania(wyjazd: wyjazd),
                       ),
                     ),
+                    icon: const Icon(Icons.checklist),
+                    label: const Text('Otwórz listę pakowania'),
                   ),
-                  icon: const Icon(Icons.checklist),
-                  label: const Text('Otwórz listę pakowania'),
                 ),
-              ),
-            ]),
+              ],
+            ),
           ),
         ],
       ),

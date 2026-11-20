@@ -111,8 +111,7 @@ class _FormularzWyjazduState extends State<FormularzWyjazdu> {
     } catch (blad) {
       if (!mounted || numer != _numerZapytania) return;
       setState(() {
-        _bladWyszukiwania =
-            blad.toString().replaceFirst('Exception: ', '');
+        _bladWyszukiwania = blad.toString().replaceFirst('Exception: ', '');
       });
     } finally {
       if (mounted && numer == _numerZapytania) {
@@ -135,19 +134,9 @@ class _FormularzWyjazduState extends State<FormularzWyjazdu> {
   void _zapisz() {
     if (!_formularz.currentState!.validate()) return;
     if (_termin == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Wybierz termin wyjazdu.')),
-      );
-      return;
-    }
-
-    // Nie zapisujemy samej nazwy bez współrzędnych z API.
-    if (_wybranaLokalizacja == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Wyszukaj miejscowość i wybierz ją z wyników.'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Wybierz termin wyjazdu.')));
       return;
     }
 
@@ -155,7 +144,7 @@ class _FormularzWyjazduState extends State<FormularzWyjazdu> {
       context,
       Wyjazd(
         nazwa: _nazwa.text.trim(),
-        cel: _wybranaLokalizacja!.nazwa,
+        cel: _cel.text.trim(),
         lokalizacjaDocelowa: _wybranaLokalizacja,
         poczatek: _termin!.start,
         koniec: _termin!.end,
@@ -165,131 +154,133 @@ class _FormularzWyjazduState extends State<FormularzWyjazdu> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: Text(widget.edytowany == null ? 'Nowy wyjazd' : 'Edytuj wyjazd'),
-        ),
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Form(
-            key: _formularz,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const TytulSekcji('Informacje o podróży'),
-                const SizedBox(height: 12),
-                const Text(
-                  'Wyszukaj i wybierz miejscowość docelową. '
-                  'PackGo zapisze jej współrzędne potrzebne do prognozy pogody.',
+    appBar: AppBar(
+      title: Text(widget.edytowany == null ? 'Nowy wyjazd' : 'Edytuj wyjazd'),
+    ),
+    body: SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Form(
+        key: _formularz,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const TytulSekcji('Informacje o podróży'),
+            const SizedBox(height: 12),
+            const Text(
+              'Wpisz miejscowość lub wybierz ją z wyników wyszukiwania. '
+              'PackGo zapisze jej współrzędne potrzebne do prognozy pogody.',
+            ),
+            const SizedBox(height: 22),
+            TextFormField(
+              controller: _nazwa,
+              decoration: const InputDecoration(
+                labelText: 'Nazwa wyjazdu',
+                prefixIcon: Icon(Icons.luggage_outlined),
+                border: OutlineInputBorder(),
+              ),
+              validator: (tekst) => (tekst == null || tekst.trim().isEmpty)
+                  ? 'Podaj nazwę wyjazdu'
+                  : null,
+            ),
+            const SizedBox(height: 17),
+            TextFormField(
+              controller: _cel,
+              onChanged: _zmienionoMiejscowosc,
+              onFieldSubmitted: (_) => _wyszukajMiejscowosc(),
+              textInputAction: TextInputAction.search,
+              decoration: const InputDecoration(
+                labelText: 'Miejsce docelowe',
+                hintText: 'Np. Zakopane',
+                prefixIcon: Icon(Icons.location_on_outlined),
+                border: OutlineInputBorder(),
+              ),
+              validator: (tekst) => (tekst == null || tekst.trim().isEmpty)
+                  ? 'Podaj miejscowość'
+                  : null,
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _szukanieTrwa ? null : _wyszukajMiejscowosc,
+                icon: const Icon(Icons.search),
+                label: const Text('Szukaj miejscowości'),
+              ),
+            ),
+            if (_szukanieTrwa) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+              const SizedBox(height: 8),
+              const Text('Wyszukiwanie miejscowości...'),
+            ],
+            if (_bladWyszukiwania != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _bladWyszukiwania!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              const Text('Sprawdź połączenie i spróbuj ponownie.'),
+            ],
+            if (_wyszukiwano && _wyniki.isEmpty) ...[
+              const SizedBox(height: 12),
+              const Text('Nie znaleziono miejscowości. Spróbuj innej nazwy.'),
+            ],
+            if (_wyniki.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text('Wybierz miejscowość z listy:'),
+              Card(
+                child: Column(
+                  children: [
+                    for (final lokalizacja in _wyniki)
+                      ListTile(
+                        leading: const Icon(Icons.place_outlined),
+                        title: Text(lokalizacja.nazwa),
+                        onTap: () => _wybierzMiejscowosc(lokalizacja),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 22),
-                TextFormField(
-                  controller: _nazwa,
-                  decoration: const InputDecoration(
-                    labelText: 'Nazwa wyjazdu',
-                    prefixIcon: Icon(Icons.luggage_outlined),
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (tekst) => (tekst == null || tekst.trim().isEmpty)
-                      ? 'Podaj nazwę wyjazdu'
-                      : null,
-                ),
-                const SizedBox(height: 17),
-                TextFormField(
-                  controller: _cel,
-                  onChanged: _zmienionoMiejscowosc,
-                  onFieldSubmitted: (_) => _wyszukajMiejscowosc(),
-                  textInputAction: TextInputAction.search,
-                  decoration: const InputDecoration(
-                    labelText: 'Miejsce docelowe',
-                    hintText: 'Np. Zakopane',
-                    prefixIcon: Icon(Icons.location_on_outlined),
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (tekst) => (tekst == null || tekst.trim().isEmpty)
-                      ? 'Podaj miejscowość'
-                      : null,
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _szukanieTrwa ? null : _wyszukajMiejscowosc,
-                    icon: const Icon(Icons.search),
-                    label: const Text('Szukaj miejscowości'),
-                  ),
-                ),
-                if (_szukanieTrwa) ...[
-                  const SizedBox(height: 12),
-                  const LinearProgressIndicator(),
-                  const SizedBox(height: 8),
-                  const Text('Wyszukiwanie miejscowości...'),
-                ],
-                if (_bladWyszukiwania != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _bladWyszukiwania!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
-                  ),
-                  const Text('Sprawdź połączenie i spróbuj ponownie.'),
-                ],
-                if (_wyszukiwano && _wyniki.isEmpty) ...[
-                  const SizedBox(height: 12),
-                  const Text('Nie znaleziono miejscowości. Spróbuj innej nazwy.'),
-                ],
-                if (_wyniki.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  const Text('Wybierz miejscowość z listy:'),
-                  Card(
-                    child: Column(
-                      children: [
-                        for (final lokalizacja in _wyniki)
-                          ListTile(
-                            leading: const Icon(Icons.place_outlined),
-                            title: Text(lokalizacja.nazwa),
-                            onTap: () => _wybierzMiejscowosc(lokalizacja),
-                          ),
-                      ],
+              ),
+            ],
+            if (_wybranaLokalizacja != null) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Icon(Icons.check_circle, color: Colors.green),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Wybrano: ${_wybranaLokalizacja!.nazwa}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
                 ],
-                if (_wybranaLokalizacja != null) ...[
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      const Icon(Icons.check_circle, color: Colors.green),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Wybrano: ${_wybranaLokalizacja!.nazwa}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _wybierzTermin,
-                    icon: const Icon(Icons.calendar_month),
-                    label: Text(_termin == null
-                        ? 'Wybierz termin'
-                        : '${formatujDate(_termin!.start)} – ${formatujDate(_termin!.end)}'),
-                  ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _wybierzTermin,
+                icon: const Icon(Icons.calendar_month),
+                label: Text(
+                  _termin == null
+                      ? 'Wybierz termin'
+                      : '${formatujDate(_termin!.start)} – ${formatujDate(_termin!.end)}',
                 ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _zapisz,
-                    icon: const Icon(Icons.check),
-                    label: const Text('Zapisz wyjazd'),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _zapisz,
+                icon: const Icon(Icons.check),
+                label: const Text('Zapisz wyjazd'),
+              ),
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
