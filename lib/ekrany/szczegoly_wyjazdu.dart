@@ -1,3 +1,10 @@
+import 'dart:async';
+
+import '../modele/lokalizacja.dart';
+import '../uslugi/usluga_gps.dart';
+import '../uslugi/usluga_miejscowosci.dart';
+import '../uslugi/blad_api.dart';
+import 'wybor_startu.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../uslugi/stan_wyjazdow.dart';
@@ -19,6 +26,67 @@ class SzczegolyWyjazdu extends StatefulWidget {
 }
 
 class _SzczegolyWyjazduState extends State<SzczegolyWyjazdu> {
+  final _miejscowosci = UslugaMiejscowosci();
+  bool _gps = false;
+  String? _bladLokalizacji;
+  Future<bool> _zapiszStart(Lokalizacja miejsce) async {
+    final stan = context.read<StanWyjazdow>();
+    return stan.zmien(
+      widget.wyjazd,
+      stan.kopia(widget.wyjazd)..miejsceStartu = miejsce,
+    );
+  }
+
+  Future<void> _uzupelnijNazweGps(Lokalizacja miejsce) async {
+    final nazwane = await _miejscowosci.nazwijGps(miejsce);
+    if (!mounted ||
+        identical(nazwane, miejsce) ||
+        !identical(widget.wyjazd.miejsceStartu, miejsce)) {
+      return;
+    }
+    final stan = context.read<StanWyjazdow>();
+    if (!stan.zapis && stan.wyjazdy.contains(widget.wyjazd)) {
+      await _zapiszStart(nazwane);
+    }
+  }
+
+  @override
+  void dispose() {
+    _miejscowosci.zamknij();
+    super.dispose();
+  }
+
+  Future<void> _pobierzGps() async {
+    setState(() {
+      _gps = true;
+      _bladLokalizacji = null;
+    });
+    try {
+      final miejsce = await UslugaGps().pobierz();
+      if (mounted && await _zapiszStart(miejsce) && mounted) {
+        unawaited(_uzupelnijNazweGps(miejsce));
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _bladLokalizacji = e is BladApi
+              ? e.komunikat
+              : 'Nie udało się pobrać GPS. Wybierz start ręcznie lub spróbuj ponownie.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _gps = false);
+    }
+  }
+
+  Future<void> _wybierzStart() async {
+    final miejsce = await Navigator.push<Lokalizacja>(
+      context,
+      MaterialPageRoute(builder: (_) => const WyborStartu()),
+    );
+    if (mounted && miejsce != null) await _zapiszStart(miejsce);
+  }
+
   Future<void> _edytuj() async {
     final wynik = await Navigator.push<Wyjazd>(
       context,
@@ -103,7 +171,7 @@ class _SzczegolyWyjazduState extends State<SzczegolyWyjazdu> {
                 Text(
                   '${opisTerminu(wyjazd)} • ${wyjazd.koniec.difference(wyjazd.poczatek).inDays + 1} dni pobytu',
                   style: const TextStyle(
-                    color: niebieski,
+                    color: zielony,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -112,26 +180,44 @@ class _SzczegolyWyjazduState extends State<SzczegolyWyjazdu> {
           ),
           const SizedBox(height: 24),
           const TytulSekcji('Trasa i lokalizacja'),
-          const BialaKarta(
+          BialaKarta(
             dziecko: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Icon(Icons.my_location, color: niebieski),
-                    SizedBox(width: 9),
-                    Expanded(child: Text('Miejsce startu: nie pobrano GPS')),
-                  ],
-                ),
-                SizedBox(height: 14),
                 Text(
-                  'Odległość do celu: — km (w linii prostej)',
-                  style: TextStyle(fontWeight: FontWeight.w600),
+                  'Miejsce startu: ${wyjazd.miejsceStartu?.nazwa ?? 'nie wybrano'}',
                 ),
-                SizedBox(height: 8),
+                const SizedBox(height: 14),
+                if (wyjazd.miejsceStartu?.nazwa.contains('GPS') ?? false)
+                  const Text(
+                    'Nazwy miejsc: © OpenStreetMap contributors (ODbL)',
+                    style: TextStyle(color: tekstPomocniczy, fontSize: 12),
+                  ),
                 Text(
-                  'GPS i obliczanie odległości podłączymy w kolejnym etapie.',
-                  style: TextStyle(color: tekstPomocniczy, fontSize: 12),
+                  'Odległość do celu: ${wyjazd.odlegloscKm == null ? '—' : formatujLiczbe(wyjazd.odlegloscKm!)} km (w linii prostej)',
+                ),
+                if (wyjazd.lokalizacjaDocelowa == null)
+                  const Text(
+                    'Brak współrzędnych celu. Edytuj wyjazd i wybierz miejscowość.',
+                  ),
+                if (_bladLokalizacji != null) Text(_bladLokalizacji!),
+                if (_gps) const LinearProgressIndicator(),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _gps || stan.zapis ? null : _pobierzGps,
+                    icon: const Icon(Icons.my_location),
+                    label: const Text('Użyj aktualnej lokalizacji (GPS)'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _gps || stan.zapis ? null : _wybierzStart,
+                    icon: const Icon(Icons.place_outlined),
+                    label: const Text('Wybierz miejsce startu ręcznie'),
+                  ),
                 ),
               ],
             ),

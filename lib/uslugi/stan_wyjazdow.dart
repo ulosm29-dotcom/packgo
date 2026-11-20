@@ -11,18 +11,25 @@ class StanWyjazdow extends ChangeNotifier {
   bool ladowanie = true;
   bool zapis = false;
   String? blad;
+  bool _zamkniety = false;
+
+  @override
+  void dispose() {
+    _zamkniety = true;
+    super.dispose();
+  }
 
   Future<void> wczytaj() async {
     ladowanie = true;
     blad = null;
-    notifyListeners();
+    if (!_zamkniety) notifyListeners();
     try {
       wyjazdy = await baza.pobierz(uid);
     } catch (_) {
       blad = 'Nie udało się wczytać danych. Spróbuj ponownie.';
     }
     ladowanie = false;
-    notifyListeners();
+    if (!_zamkniety) notifyListeners();
   }
 
   Future<bool> dodaj(Wyjazd w) => _wykonaj(() async {
@@ -38,6 +45,7 @@ class StanWyjazdow extends ChangeNotifier {
     oryginal.poczatek = dane.poczatek;
     oryginal.koniec = dane.koniec;
     oryginal.lokalizacjaDocelowa = dane.lokalizacjaDocelowa;
+    oryginal.miejsceStartu = dane.miejsceStartu;
     oryginal.przedmioty
       ..clear()
       ..addAll(dane.przedmioty);
@@ -54,6 +62,7 @@ class StanWyjazdow extends ChangeNotifier {
     poczatek: w.poczatek,
     koniec: w.koniec,
     lokalizacjaDocelowa: w.lokalizacjaDocelowa,
+    miejsceStartu: w.miejsceStartu,
     przedmioty: w.przedmioty
         .map(
           (p) =>
@@ -65,7 +74,7 @@ class StanWyjazdow extends ChangeNotifier {
     if (zapis) return false;
     zapis = true;
     blad = null;
-    notifyListeners();
+    if (!_zamkniety) notifyListeners();
     var sukces = false;
     try {
       await operacja();
@@ -74,7 +83,7 @@ class StanWyjazdow extends ChangeNotifier {
       blad = 'Nie udało się zapisać zmian. Spróbuj ponownie.';
     }
     zapis = false;
-    notifyListeners();
+    if (!_zamkniety) notifyListeners();
     return sukces;
   }
 }

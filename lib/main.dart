@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 import 'uslugi/baza_danych.dart';
@@ -12,8 +13,35 @@ import 'ekrany/logowanie.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  runApp(const PackGoApp());
+  final inicjalizacja = Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+  runApp(
+    FutureBuilder<FirebaseApp>(
+      future: inicjalizacja,
+      builder: (context, stan) {
+        if (stan.connectionState == ConnectionState.done && !stan.hasError) {
+          return const PackGoApp();
+        }
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: motywPackGo(),
+          locale: const Locale('pl'),
+          supportedLocales: const [Locale('pl')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: stan.hasError
+              ? const Scaffold(
+                  body: Center(
+                    child: Text(
+                      'Nie udało się uruchomić aplikacji. Spróbuj ponownie.',
+                    ),
+                  ),
+                )
+              : const EkranStartowy(),
+        );
+      },
+    ),
+  );
 }
 
 class PackGoApp extends StatelessWidget {
@@ -24,16 +52,10 @@ class PackGoApp extends StatelessWidget {
     child: MaterialApp(
       title: 'PackGo',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: niebieski),
-        scaffoldBackgroundColor: tlo,
-        appBarTheme: const AppBarThemeData(
-          backgroundColor: tlo,
-          foregroundColor: tekstGlowny,
-          centerTitle: false,
-        ),
-      ),
+      locale: const Locale('pl'),
+      supportedLocales: const [Locale('pl')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: motywPackGo(),
       home: const _Brama(),
     ),
   );
@@ -46,7 +68,7 @@ class _Brama extends StatelessWidget {
     stream: context.read<StanUwierzytelnienia>().auth.authStateChanges(),
     builder: (context, snapshot) {
       if (snapshot.connectionState == ConnectionState.waiting) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        return const EkranStartowy();
       }
       if (snapshot.hasError) {
         return const Scaffold(
@@ -60,8 +82,7 @@ class _Brama extends StatelessWidget {
   );
 }
 
-/// Nawigacja wyjazd?w nale?y do sesji, dzi?ki czemu wszystkie jej trasy
-/// dziedzicz? stan w?a?ciwego u?ytkownika i znikaj? po zmianie konta.
+/// Trasy sesji dziedziczą stan użytkownika i znikają po zmianie konta.
 class SesjaWyjazdow extends StatefulWidget {
   const SesjaWyjazdow({super.key, required this.uid, this.baza});
 

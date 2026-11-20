@@ -1,3 +1,4 @@
+import 'package:geolocator/geolocator.dart';
 import 'lokalizacja.dart';
 import 'przedmiot_pakowania.dart';
 
@@ -13,6 +14,18 @@ class Wyjazd {
   // Współrzędne miejscowości wybranej z Open-Meteo.
   // Pole jest opcjonalne, by stare wyjazdy demonstracyjne nadal działały.
   Lokalizacja? lokalizacjaDocelowa;
+  Lokalizacja? miejsceStartu;
+  double? get odlegloscKm {
+    final s = miejsceStartu, c = lokalizacjaDocelowa;
+    if (s == null || c == null) return null;
+    return Geolocator.distanceBetween(
+          s.szerokosc,
+          s.dlugosc,
+          c.szerokosc,
+          c.dlugosc,
+        ) /
+        1000;
+  }
 
   final List<PrzedmiotPakowania> przedmioty;
 
@@ -24,6 +37,7 @@ class Wyjazd {
     required this.poczatek,
     required this.koniec,
     this.lokalizacjaDocelowa,
+    this.miejsceStartu,
     List<PrzedmiotPakowania>? przedmioty,
   }) : przedmioty = przedmioty ?? [];
 

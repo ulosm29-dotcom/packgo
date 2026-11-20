@@ -15,13 +15,15 @@ class BazaDanych {
   Future<Database> get baza async => _baza ??= await factory.openDatabase(
     sciezka ?? p.join(await factory.getDatabasesPath(), 'packgo.db'),
     options: OpenDatabaseOptions(
-      version: 2,
+      version: 3,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _utworzPrognozy(db);
+        if (oldVersion < 3) await _utworzStarty(db);
       },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
         await _utworzPrognozy(db);
+        await _utworzStarty(db);
         await db.execute(
           'CREATE TABLE wyjazdy (id INTEGER PRIMARY KEY, uzytkownik_id TEXT, nazwa TEXT NOT NULL, cel TEXT NOT NULL, poczatek TEXT NOT NULL, koniec TEXT NOT NULL)',
         );
@@ -34,6 +36,12 @@ class BazaDanych {
       },
     ),
   );
+
+  static Future<void> _utworzStarty(Database db) async {
+    await db.execute(
+      'CREATE TABLE starty (wyjazd_id INTEGER PRIMARY KEY REFERENCES wyjazdy(id) ON DELETE CASCADE, nazwa TEXT NOT NULL, szerokosc REAL NOT NULL, dlugosc REAL NOT NULL)',
+    );
+  }
 
   static Future<void> _utworzPrognozy(Database db) async {
     await db.execute(
@@ -50,11 +58,13 @@ class BazaDanych {
       orderBy: 'id',
     );
     final lokalizacje = await db.query('lokalizacje');
+    final starty = await db.query('starty');
     final przedmioty = await db.query('przedmioty', orderBy: 'id');
     return wiersze.map((w) {
       final id = w['id'] as int;
       final miejsca = lokalizacje.where((l) => l['wyjazd_id'] == id);
       final l = miejsca.isEmpty ? null : miejsca.first;
+      final start = starty.where((s) => s['wyjazd_id'] == id).firstOrNull;
       return Wyjazd(
         id: id,
         uzytkownikId: w['uzytkownik_id'] as String?,
@@ -68,6 +78,13 @@ class BazaDanych {
                 nazwa: l['nazwa'] as String,
                 szerokosc: (l['szerokosc'] as num).toDouble(),
                 dlugosc: (l['dlugosc'] as num).toDouble(),
+              ),
+        miejsceStartu: start == null
+            ? null
+            : Lokalizacja(
+                nazwa: start['nazwa'] as String,
+                szerokosc: (start['szerokosc'] as num).toDouble(),
+                dlugosc: (start['dlugosc'] as num).toDouble(),
               ),
         przedmioty: przedmioty
             .where((x) => x['wyjazd_id'] == id)
@@ -123,16 +140,41 @@ class BazaDanych {
           where: 'wyjazd_id = ?',
           whereArgs: [id],
         );
-        if (zmianaMiejsca ||
+        final starty = await tx.query(
+          'starty',
+          where: 'wyjazd_id = ?',
+          whereArgs: [id],
+        );
+        final start = starty.firstOrNull;
+        final nowy = w.miejsceStartu;
+        final zmianaStartu =
+            (start == null) != (nowy == null) ||
+            (start != null &&
+                nowy != null &&
+                (start['szerokosc'] != nowy.szerokosc ||
+                    start['dlugosc'] != nowy.dlugosc));
+        final danePrognozy = cache.isEmpty
+            ? null
+            : jsonDecode(cache.first['dane'] as String);
+        if (zmianaStartu ||
+            zmianaMiejsca ||
             (cache.isNotEmpty &&
-                (jsonDecode(cache.first['dane'] as String)['poczatek'] !=
-                        w.poczatek.toIso8601String() ||
-                    jsonDecode(cache.first['dane'] as String)['koniec'] !=
-                        w.koniec.toIso8601String()))) {
+                (danePrognozy['poczatek'] != w.poczatek.toIso8601String() ||
+                    danePrognozy['koniec'] != w.koniec.toIso8601String()))) {
           await tx.delete('prognozy', where: 'wyjazd_id = ?', whereArgs: [id]);
         }
         await tx.delete('lokalizacje', where: 'wyjazd_id = ?', whereArgs: [id]);
         await tx.delete('przedmioty', where: 'wyjazd_id = ?', whereArgs: [id]);
+      }
+      await tx.delete('starty', where: 'wyjazd_id = ?', whereArgs: [id]);
+      final start = w.miejsceStartu;
+      if (start != null) {
+        await tx.insert('starty', {
+          'wyjazd_id': id,
+          'nazwa': start.nazwa,
+          'szerokosc': start.szerokosc,
+          'dlugosc': start.dlugosc,
+        });
       }
       final l = w.lokalizacjaDocelowa;
       if (l != null) {

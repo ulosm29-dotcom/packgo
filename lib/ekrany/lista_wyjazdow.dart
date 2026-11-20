@@ -31,7 +31,6 @@ class _EkranWyjazdowState extends State<EkranWyjazdow> {
       context,
       MaterialPageRoute(builder: (_) => SzczegolyWyjazdu(wyjazd: wyjazd)),
     );
-    if (mounted) setState(() {});
   }
 
   @override
@@ -57,17 +56,23 @@ class _EkranWyjazdowState extends State<EkranWyjazdow> {
             icon: const Icon(Icons.logout),
           ),
         ],
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.luggage, color: niebieski),
-            SizedBox(width: 10),
-            Text('PackGo', style: TextStyle(fontWeight: FontWeight.bold)),
+            Image.asset(
+              'assets/packgo_ikona.png',
+              width: 32,
+              height: 32,
+              cacheWidth: 96,
+              excludeFromSemantics: true,
+            ),
+            const SizedBox(width: 10),
+            const Text('PackGo', style: TextStyle(fontWeight: FontWeight.bold)),
           ],
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: stan.zapis || stan.ladowanie ? null : _dodajWyjazd,
-        backgroundColor: niebieski,
+        backgroundColor: zielony,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add),
         label: const Text('Dodaj wyjazd'),
@@ -99,40 +104,7 @@ class _EkranWyjazdowState extends State<EkranWyjazdow> {
                 ],
               ),
             ),
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF2563EB), Color(0xFF4F46E5)],
-              ),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: const Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Gotowa na podróż?',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 21,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 8),
-                      Text(
-                        'Z PackGo niczego nie zapomnisz!',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(Icons.flight_takeoff, color: Colors.white, size: 38),
-              ],
-            ),
-          ),
+          const BanerPodrozy(),
           const SizedBox(height: 28),
           TytulSekcji('Zaplanowane wyjazdy (${wyjazdy.length})'),
           if (wyjazdy.isEmpty && !stan.ladowanie && stan.blad == null)
@@ -153,7 +125,7 @@ class _EkranWyjazdowState extends State<EkranWyjazdow> {
                         children: [
                           const Icon(
                             Icons.travel_explore,
-                            color: niebieski,
+                            color: zielony,
                             size: 30,
                           ),
                           const SizedBox(width: 12),
@@ -192,7 +164,7 @@ class _EkranWyjazdowState extends State<EkranWyjazdow> {
                       Text(
                         opisTerminu(wyjazd),
                         style: const TextStyle(
-                          color: niebieski,
+                          color: zielony,
                           fontWeight: FontWeight.bold,
                         ),
                       ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../komponenty/wspolne.dart';
 import '../modele/lokalizacja.dart';
@@ -60,12 +61,30 @@ class _FormularzWyjazduState extends State<FormularzWyjazdu> {
 
   Future<void> _wybierzTermin() async {
     final dzis = DateUtils.dateOnly(DateTime.now());
+    const stylPaskow = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      statusBarBrightness: Brightness.light,
+      systemNavigationBarColor: tlo,
+      systemNavigationBarIconBrightness: Brightness.dark,
+    );
     final zakres = await showDateRangePicker(
       context: context,
       firstDate: widget.edytowany == null ? dzis : DateTime(2020),
       lastDate: dzis.add(const Duration(days: 730)),
       initialDateRange: _termin,
       helpText: 'Wybierz termin wyjazdu',
+      builder: (context, dziecko) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: stylPaskow,
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            appBarTheme: Theme.of(
+              context,
+            ).appBarTheme.copyWith(systemOverlayStyle: stylPaskow),
+          ),
+          child: dziecko!,
+        ),
+      ),
     );
     if (zakres != null && mounted) setState(() => _termin = zakres);
   }
@@ -146,6 +165,7 @@ class _FormularzWyjazduState extends State<FormularzWyjazdu> {
         nazwa: _nazwa.text.trim(),
         cel: _cel.text.trim(),
         lokalizacjaDocelowa: _wybranaLokalizacja,
+        miejsceStartu: widget.edytowany?.miejsceStartu,
         poczatek: _termin!.start,
         koniec: _termin!.end,
       ),
@@ -245,7 +265,7 @@ class _FormularzWyjazduState extends State<FormularzWyjazdu> {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  const Icon(Icons.check_circle, color: Colors.green),
+                  const Icon(Icons.check_circle, color: zielony),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

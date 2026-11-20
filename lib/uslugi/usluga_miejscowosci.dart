@@ -14,6 +14,50 @@ class UslugaMiejscowosci {
 
   UslugaMiejscowosci({http.Client? klient}) : _klient = klient ?? http.Client();
 
+  DateTime? _ostatniaProbaGps;
+
+  /// Nazwa jest dodatkiem: błąd sieci pozostawia oryginalne współrzędne GPS.
+  Future<Lokalizacja> nazwijGps(Lokalizacja miejsce) async {
+    final teraz = DateTime.now();
+    if (_ostatniaProbaGps != null &&
+        teraz.difference(_ostatniaProbaGps!) < const Duration(seconds: 1)) {
+      return miejsce;
+    }
+    _ostatniaProbaGps = teraz;
+    try {
+      final odpowiedz = await _klient
+          .get(
+            Uri.https('nominatim.openstreetmap.org', '/reverse', {
+              'format': 'jsonv2',
+              'lat': miejsce.szerokosc.toString(),
+              'lon': miejsce.dlugosc.toString(),
+              'zoom': '10',
+              'accept-language': 'pl',
+            }),
+            headers: {'User-Agent': 'PackGo/1.0 (student travel planner)'},
+          )
+          .timeout(const Duration(seconds: 5));
+      if (odpowiedz.statusCode != 200) return miejsce;
+      final dane = jsonDecode(utf8.decode(odpowiedz.bodyBytes));
+      if (dane is! Map<String, dynamic>) return miejsce;
+      final adres = dane['address'];
+      if (adres is! Map<String, dynamic>) return miejsce;
+      for (final klucz in ['city', 'town', 'village', 'municipality']) {
+        final nazwa = adres[klucz];
+        if (nazwa is String && nazwa.trim().isNotEmpty) {
+          return Lokalizacja(
+            nazwa: '${nazwa.trim()} (GPS)',
+            szerokosc: miejsce.szerokosc,
+            dlugosc: miejsce.dlugosc,
+          );
+        }
+      }
+    } catch (_) {
+      // Nazwa miejscowości nie jest potrzebna do obliczeń ani prognozy.
+    }
+    return miejsce;
+  }
+
   Future<List<Lokalizacja>> wyszukajMiejscowosci(String tekst) async {
     final nazwa = tekst.trim();
     if (nazwa.length < 2) return [];
@@ -26,12 +70,14 @@ class UslugaMiejscowosci {
     });
 
     try {
-      final odpowiedz = await _klient.get(uri).timeout(
-            const Duration(seconds: 10),
-          );
+      final odpowiedz = await _klient
+          .get(uri)
+          .timeout(const Duration(seconds: 10));
       if (odpowiedz.statusCode != 200) {
-        throw BladApi('Nie udało się wyszukać miejscowości. '
-            'Serwer zwrócił kod ${odpowiedz.statusCode}.');
+        throw BladApi(
+          'Nie udało się wyszukać miejscowości. '
+          'Serwer zwrócił kod ${odpowiedz.statusCode}.',
+        );
       }
 
       final dane = jsonDecode(utf8.decode(odpowiedz.bodyBytes));
@@ -52,9 +98,7 @@ class UslugaMiejscowosci {
         final miasto = wartosc['name'];
         final szerokosc = wartosc['latitude'];
         final dlugosc = wartosc['longitude'];
-        if (miasto is! String ||
-            szerokosc is! num ||
-            dlugosc is! num) {
+        if (miasto is! String || szerokosc is! num || dlugosc is! num) {
           throw const FormatException('Brakuje współrzędnych miejscowości.');
         }
 
@@ -62,8 +106,7 @@ class UslugaMiejscowosci {
         final kraj = wartosc['country'];
         final czesci = <String>[
           miasto,
-          if (region is String && region.isNotEmpty && region != miasto)
-            region,
+          if (region is String && region.isNotEmpty && region != miasto) region,
           if (kraj is String && kraj.isNotEmpty) kraj,
         ];
         return Lokalizacja(

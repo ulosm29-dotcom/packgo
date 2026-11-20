@@ -43,3 +43,10 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Lokalne pliki Androida i raporty weryfikacji
+/android/build/
+/reports/
+/test-results/
+/test-report*.json
+/flutter_*.log

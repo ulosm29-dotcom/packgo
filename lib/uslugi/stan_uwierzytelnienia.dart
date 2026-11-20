@@ -6,6 +6,13 @@ class StanUwierzytelnienia extends ChangeNotifier {
   final FirebaseAuth auth;
   bool ladowanie = false;
   String? blad;
+  bool _zamkniety = false;
+
+  @override
+  void dispose() {
+    _zamkniety = true;
+    super.dispose();
+  }
 
   Future<void> wykonaj(
     String email,
@@ -14,7 +21,7 @@ class StanUwierzytelnienia extends ChangeNotifier {
   }) async {
     ladowanie = true;
     blad = null;
-    notifyListeners();
+    if (!_zamkniety) notifyListeners();
     try {
       if (rejestracja) {
         await auth.createUserWithEmailAndPassword(
@@ -42,7 +49,7 @@ class StanUwierzytelnienia extends ChangeNotifier {
       blad = 'Wystąpił błąd. Spróbuj ponownie.';
     } finally {
       ladowanie = false;
-      notifyListeners();
+      if (!_zamkniety) notifyListeners();
     }
   }
 

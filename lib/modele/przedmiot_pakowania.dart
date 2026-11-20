@@ -4,9 +4,5 @@ class PrzedmiotPakowania {
   String kategoria;
   bool spakowany;
 
-  PrzedmiotPakowania(
-    this.nazwa,
-    this.kategoria, {
-    this.spakowany = false,
-  });
+  PrzedmiotPakowania(this.nazwa, this.kategoria, {this.spakowany = false});
 }

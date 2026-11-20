@@ -81,7 +81,7 @@ class _ListaPakowaniaState extends State<ListaPakowania> {
             const ListTile(title: Text('Wybierz szablon pakowania')),
             for (final szablon in ['Weekend', 'Wakacje', 'Służbowy'])
               ListTile(
-                leading: const Icon(Icons.playlist_add, color: niebieski),
+                leading: const Icon(Icons.playlist_add, color: zielony),
                 title: Text(szablon),
                 onTap: () => Navigator.pop(okno, szablon),
               ),
@@ -134,7 +134,7 @@ class _ListaPakowaniaState extends State<ListaPakowania> {
     return Scaffold(
       appBar: AppBar(title: const Text('Lista pakowania')),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: niebieski,
+        backgroundColor: zielony,
         foregroundColor: Colors.white,
         onPressed: stan.zapis ? null : () => _formularzPrzedmiotu(),
         icon: const Icon(Icons.add),

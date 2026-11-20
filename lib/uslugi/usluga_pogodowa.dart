@@ -36,19 +36,22 @@ class UslugaPogodowa {
     final uri = Uri.https('api.open-meteo.com', '/v1/forecast', {
       'latitude': lokalizacja.szerokosc.toString(),
       'longitude': lokalizacja.dlugosc.toString(),
-      'daily': 'temperature_2m_min,temperature_2m_max,'
+      'daily':
+          'temperature_2m_min,temperature_2m_max,'
           'precipitation_probability_max,wind_speed_10m_max',
       'timezone': 'auto',
       'forecast_days': '16',
     });
 
     try {
-      final odpowiedz = await _klient.get(uri).timeout(
-            const Duration(seconds: 10),
-          );
+      final odpowiedz = await _klient
+          .get(uri)
+          .timeout(const Duration(seconds: 10));
       if (odpowiedz.statusCode != 200) {
-        throw BladApi('Nie udało się pobrać prognozy. '
-            'Serwer zwrócił kod ${odpowiedz.statusCode}.');
+        throw BladApi(
+          'Nie udało się pobrać prognozy. '
+          'Serwer zwrócił kod ${odpowiedz.statusCode}.',
+        );
       }
       final dane = jsonDecode(utf8.decode(odpowiedz.bodyBytes));
       if (dane is! Map<String, dynamic>) {
@@ -71,19 +74,25 @@ class UslugaPogodowa {
         if (_dzien(data).isBefore(poczatek) || _dzien(data).isAfter(koniec)) {
           continue;
         }
-        if (i >= min.length || i >= max.length ||
-            i >= opady.length || i >= wiatr.length ||
-            min[i] is! num || max[i] is! num ||
-            opady[i] is! num || wiatr[i] is! num) {
+        if (i >= min.length ||
+            i >= max.length ||
+            i >= opady.length ||
+            i >= wiatr.length ||
+            min[i] is! num ||
+            max[i] is! num ||
+            opady[i] is! num ||
+            wiatr[i] is! num) {
           throw const FormatException('Niekompletne dane dzienne.');
         }
-        prognozy.add(Pogoda(
-          dzien: _dzien(data),
-          temperaturaMin: (min[i] as num).toDouble(),
-          temperaturaMax: (max[i] as num).toDouble(),
-          ryzykoOpadow: (opady[i] as num).round(),
-          wiatrKmH: (wiatr[i] as num).toDouble(),
-        ));
+        prognozy.add(
+          Pogoda(
+            dzien: _dzien(data),
+            temperaturaMin: (min[i] as num).toDouble(),
+            temperaturaMax: (max[i] as num).toDouble(),
+            ryzykoOpadow: (opady[i] as num).round(),
+            wiatrKmH: (wiatr[i] as num).toDouble(),
+          ),
+        );
       }
       return prognozy;
     } on BladApi {

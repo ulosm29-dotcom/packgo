@@ -1,4 +1,4 @@
-// Miejscowość wybrana w wyszukiwarce API (oraz przyszły wynik GPS).
+// Miejscowość wybrana w wyszukiwarce API lub wynik GPS.
 class Lokalizacja {
   final String nazwa;
   final double szerokosc;

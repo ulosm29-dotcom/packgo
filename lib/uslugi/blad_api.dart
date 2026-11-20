@@ -10,5 +10,5 @@ class BladApi implements Exception {
 // Brak połączenia lub błąd połączenia sieciowego.
 class BladPolaczenia extends BladApi {
   const BladPolaczenia()
-      : super('Brak połączenia z internetem lub problem z siecią.');
+    : super('Brak połączenia z internetem lub problem z siecią.');
 }

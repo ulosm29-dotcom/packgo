@@ -4,11 +4,11 @@ import '../uslugi/stan_wyjazdow.dart';
 
 import '../komponenty/wspolne.dart';
 import '../modele/lokalizacja.dart';
+import '../uslugi/pamiec_prognozy.dart';
 import '../modele/pogoda.dart';
 import '../modele/wyjazd.dart';
 import '../pomocnicze.dart';
 import '../uslugi/blad_api.dart';
-import '../uslugi/usluga_miejscowosci.dart';
 import '../uslugi/usluga_pogodowa.dart';
 
 // Każdy wiersz porównania zawiera prognozy na TEN SAM dzień.
@@ -21,7 +21,7 @@ class _DzienPorownania {
 enum _StanPrognozy { oczekiwanie, ladowanie, gotowe, blad }
 
 /// Porównuje prawdziwe prognozy Open-Meteo dla dwóch miejscowości.
-/// W tej fazie miejsce startu wybieramy ręcznie; GPS dodamy później.
+/// Używa zapisanego miejsca startu.
 class PorownaniePogody extends StatefulWidget {
   final Wyjazd wyjazd;
   const PorownaniePogody({super.key, required this.wyjazd});
@@ -31,25 +31,22 @@ class PorownaniePogody extends StatefulWidget {
 }
 
 class _PorownaniePogodyState extends State<PorownaniePogody> {
-  final _uslugaMiejscowosci = UslugaMiejscowosci();
   final _uslugaPogodowa = UslugaPogodowa();
-  final _kontrolerStartu = TextEditingController();
 
   Lokalizacja? _miejsceStartu;
-  List<Lokalizacja> _wyniki = [];
+
   List<_DzienPorownania> _porownania = [];
-  bool _szukanie = false;
-  bool _szukano = false;
-  String? _bladMiasta;
+
   String? _bladPrognozy;
   bool _problemSieciowy = false;
   _StanPrognozy _stan = _StanPrognozy.oczekiwanie;
   DateTime? _pobrano;
   bool _zPamieci = false;
-  int _numerWyszukiwania = 0;
+
   @override
   void initState() {
     super.initState();
+    _miejsceStartu = widget.wyjazd.miejsceStartu;
     _odczytajPrognoze();
   }
 
@@ -72,20 +69,11 @@ class _PorownaniePogodyState extends State<PorownaniePogody> {
     try {
       final stan = context.read<StanWyjazdow>();
       final dane = await stan.baza.pobierzPrognoze(widget.wyjazd.id!, stan.uid);
-      if (!mounted ||
-          dane == null ||
-          _numerPobrania != 0 ||
-          _numerWyszukiwania != 0) {
+      if (!mounted || dane == null || _numerPobrania != 0) {
         return;
       }
-      final miejsce = dane['start'] as Map<String, dynamic>;
+      if (!aktualnaPrognoza(dane, widget.wyjazd)) return;
       setState(() {
-        _miejsceStartu = Lokalizacja(
-          nazwa: miejsce['nazwa'] as String,
-          szerokosc: (miejsce['szerokosc'] as num).toDouble(),
-          dlugosc: (miejsce['dlugosc'] as num).toDouble(),
-        );
-        _kontrolerStartu.text = _miejsceStartu!.nazwa;
         _porownania = (dane['pary'] as List)
             .map(
               (p) => _DzienPorownania(
@@ -107,76 +95,10 @@ class _PorownaniePogodyState extends State<PorownaniePogody> {
 
   @override
   void dispose() {
-    _numerWyszukiwania++;
     _numerPobrania++;
-    _kontrolerStartu.dispose();
-    _uslugaMiejscowosci.zamknij();
+
     _uslugaPogodowa.zamknij();
     super.dispose();
-  }
-
-  void _zmienionoStart(String tekst) {
-    _numerWyszukiwania++;
-    _numerPobrania++;
-    setState(() {
-      _miejsceStartu = null;
-      _wyniki = [];
-      _porownania = [];
-      _pobrano = null;
-      _zPamieci = false;
-      _szukano = false;
-      _szukanie = false;
-      _bladMiasta = null;
-      _bladPrognozy = null;
-      _stan = _StanPrognozy.oczekiwanie;
-    });
-  }
-
-  Future<void> _szukajMiasta() async {
-    if (_kontrolerStartu.text.trim().length < 2) {
-      setState(() => _bladMiasta = 'Wpisz co najmniej 2 znaki.');
-      return;
-    }
-    final numer = ++_numerWyszukiwania;
-    setState(() {
-      _szukanie = true;
-      _szukano = false;
-      _wyniki = [];
-      _bladMiasta = null;
-    });
-    try {
-      final znalezione = await _uslugaMiejscowosci.wyszukajMiejscowosci(
-        _kontrolerStartu.text,
-      );
-      if (!mounted || numer != _numerWyszukiwania) return;
-      setState(() {
-        _wyniki = znalezione;
-        _szukano = true;
-      });
-    } on BladApi catch (blad) {
-      if (!mounted || numer != _numerWyszukiwania) return;
-      setState(() => _bladMiasta = blad.komunikat);
-    } catch (_) {
-      if (!mounted || numer != _numerWyszukiwania) return;
-      setState(() => _bladMiasta = 'Nieoczekiwany problem z wyszukiwaniem.');
-    } finally {
-      if (mounted && numer == _numerWyszukiwania) {
-        setState(() => _szukanie = false);
-      }
-    }
-  }
-
-  void _wybierzMiasto(Lokalizacja miejsce) {
-    setState(() {
-      _miejsceStartu = miejsce;
-      _kontrolerStartu.text = miejsce.nazwa;
-      _wyniki = [];
-      _szukano = false;
-      _bladMiasta = null;
-    });
-    FocusScope.of(context).unfocus();
-    // Po wybraniu miejsca automatycznie pobieramy prognozę.
-    _pobierzPrognozy();
   }
 
   Future<void> _pobierzPrognozy() async {
@@ -221,6 +143,7 @@ class _PorownaniePogodyState extends State<PorownaniePogody> {
           await stan.baza.zapiszPrognoze(widget.wyjazd.id!, stan.uid, {
             'poczatek': widget.wyjazd.poczatek.toIso8601String(),
             'koniec': widget.wyjazd.koniec.toIso8601String(),
+            'cel': {'szerokosc': cel.szerokosc, 'dlugosc': cel.dlugosc},
             'start': {
               'nazwa': start.nazwa,
               'szerokosc': start.szerokosc,
@@ -274,12 +197,12 @@ class _PorownaniePogodyState extends State<PorownaniePogody> {
     final roznica = sumaRoznic / _porownania.length;
     if (roznica <= -5) {
       return 'W miejscu docelowym maksymalne temperatury będą średnio '
-          'o ${roznica.abs().toStringAsFixed(1)}°C niższe. '
+          'o ${formatujLiczbe(roznica.abs())}°C niższe. '
           'Zabierz cieplejsze ubrania.';
     }
     if (roznica >= 5) {
       return 'W miejscu docelowym maksymalne temperatury będą średnio '
-          'o ${roznica.toStringAsFixed(1)}°C wyższe. '
+          'o ${formatujLiczbe(roznica)}°C wyższe. '
           'Rozważ lżejsze ubrania.';
     }
     return 'Średnie maksymalne temperatury w obu miejscach są zbliżone.';
@@ -329,12 +252,12 @@ class _PorownaniePogodyState extends State<PorownaniePogody> {
           const BialaKarta(
             dziecko: Row(
               children: [
-                Icon(Icons.cloud_done_outlined, color: niebieski),
+                Icon(Icons.cloud_done_outlined, color: zielony),
                 SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     'Dane pogodowe pochodzą z Open-Meteo. '
-                    'Miejsce startu wybieramy na razie ręcznie (GPS dodamy później).',
+                    'Miejsce startu jest zapisane w szczegółach wyjazdu.',
                   ),
                 ),
               ],
@@ -346,7 +269,7 @@ class _PorownaniePogodyState extends State<PorownaniePogody> {
             const BialaKarta(
               dziecko: Column(
                 children: [
-                  Icon(Icons.place_outlined, color: niebieski, size: 36),
+                  Icon(Icons.place_outlined, color: zielony, size: 36),
                   SizedBox(height: 10),
                   Text('Ten wyjazd nie ma zapisanych współrzędnych celu.'),
                   SizedBox(height: 8),
@@ -365,7 +288,7 @@ class _PorownaniePogodyState extends State<PorownaniePogody> {
                 children: [
                   const Icon(
                     Icons.event_busy_outlined,
-                    color: niebieski,
+                    color: zielony,
                     size: 36,
                   ),
                   const SizedBox(height: 10),
@@ -386,57 +309,10 @@ class _PorownaniePogodyState extends State<PorownaniePogody> {
               ),
             ),
           ] else ...[
-            const TytulSekcji('Miejsce rozpoczęcia podróży'),
-            TextField(
-              controller: _kontrolerStartu,
-              onChanged: _zmienionoStart,
-              onSubmitted: (_) => _szukajMiasta(),
-              textInputAction: TextInputAction.search,
-              decoration: const InputDecoration(
-                hintText: 'Np. Warszawa',
-                labelText: 'Wyszukaj miejsce startu',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.my_location_outlined),
+            if (_miejsceStartu == null)
+              const BialaKarta(
+                dziecko: Text('Wybierz miejsce startu w szczegółach wyjazdu.'),
               ),
-            ),
-            const SizedBox(height: 9),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _szukanie ? null : _szukajMiasta,
-                icon: const Icon(Icons.search),
-                label: const Text('Szukaj miejscowości'),
-              ),
-            ),
-            if (_szukanie) ...[
-              const LinearProgressIndicator(),
-              const SizedBox(height: 7),
-              const Text('Wyszukiwanie miejscowości...'),
-            ],
-            if (_bladMiasta != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _bladMiasta!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-            if (_szukano && _wyniki.isEmpty)
-              const Text('Nie znaleziono miejscowości. Spróbuj innej nazwy.'),
-            if (_wyniki.isNotEmpty) ...[
-              const Text('Wybierz miejscowość z listy:'),
-              Card(
-                child: Column(
-                  children: [
-                    for (final miejsce in _wyniki)
-                      ListTile(
-                        title: Text(miejsce.nazwa),
-                        leading: const Icon(Icons.place_outlined),
-                        onTap: () => _wybierzMiasto(miejsce),
-                      ),
-                  ],
-                ),
-              ),
-            ],
             if (_miejsceStartu != null) ...[
               const SizedBox(height: 13),
               Text(
@@ -484,7 +360,7 @@ class _PorownaniePogodyState extends State<PorownaniePogody> {
                   children: [
                     Icon(
                       _problemSieciowy ? Icons.wifi_off : Icons.error_outline,
-                      color: niebieski,
+                      color: zielony,
                       size: 36,
                     ),
                     const SizedBox(height: 10),
@@ -511,7 +387,7 @@ class _PorownaniePogodyState extends State<PorownaniePogody> {
                 const BialaKarta(
                   dziecko: Row(
                     children: [
-                      Icon(Icons.info_outline, color: niebieski),
+                      Icon(Icons.info_outline, color: zielony),
                       SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -538,17 +414,23 @@ class _PorownaniePogodyState extends State<PorownaniePogody> {
                         ),
                         const SizedBox(height: 12),
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
                               child: _PogodaMiejsca(
-                                tytul: 'Miejsce startu',
+                                tytul: 'Start',
                                 pogoda: para.start,
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 8),
+                            const SizedBox(
+                              height: 150,
+                              child: VerticalDivider(),
+                            ),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: _PogodaMiejsca(
-                                tytul: 'Miejsce docelowe',
+                                tytul: 'Cel',
                                 pogoda: para.cel,
                               ),
                             ),
@@ -590,7 +472,7 @@ class _PorownaniePogodyState extends State<PorownaniePogody> {
             ] else if (_miejsceStartu == null) ...[
               const BialaKarta(
                 dziecko: Text(
-                  'Wyszukaj i wybierz miejsce startu, '
+                  'W szczegółach wyjazdu wybierz miejsce startu, '
                   'aby pobrać porównanie pogody.',
                 ),
               ),
@@ -617,7 +499,7 @@ class _PogodaMiejsca extends StatelessWidget {
         '${pogoda.temperaturaMax.round()}°C',
         style: const TextStyle(
           fontSize: 25,
-          color: niebieski,
+          color: zielony,
           fontWeight: FontWeight.bold,
         ),
       ),
